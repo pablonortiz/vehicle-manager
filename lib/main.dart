@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'core/config/supabase_config.dart';
@@ -44,6 +45,11 @@ void main() {
     if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
+      // Por defecto, sqflite_common_ffi guarda la base en la carpeta desde la
+      // que se abrió la app, que cambia según el acceso directo o el
+      // instalador. En la carpeta de datos de la app sobrevive a los updates.
+      final supportDir = await getApplicationSupportDirectory();
+      await databaseFactory.setDatabasesPath(supportDir.path);
     }
 
     // Cargar variables de entorno. Si falta el .env (p.ej. build sin el asset

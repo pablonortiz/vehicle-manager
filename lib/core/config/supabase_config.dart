@@ -7,6 +7,10 @@ class SupabaseConfig {
 
   static SupabaseClient get client => Supabase.instance.client;
 
+  /// Bucket público donde el CI sube el APK y el instalador de Windows.
+  static Uri get releasesBucketUrl =>
+      Uri.parse('$supabaseUrl/storage/v1/object/public/releases/');
+
   static Future<void> initialize() async {
     if (!isConfigured) return;
     

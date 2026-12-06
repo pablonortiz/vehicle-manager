@@ -1,0 +1,144 @@
+name: Release
+
+# Un tag v<versión> (lo crea `just release`) compila el APK y el instalador de
+# Windows, los sube al bucket releases de Supabase y registra la versión en
+# app_versions: la app la ofrece al abrirse.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.38.7
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versión del pubspec contra el tag
+        id: version
+        run: |
+          full=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+) *$/\1 \2/p' pubspec.yaml)
+          read -r version build <<< "$full"
+          if [[ -z "$version" || "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con la versión del pubspec ($full)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: cp .env.example .env
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Credenciales y firma
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s\n' "$DOTENV" > .env
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          cat > android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.p12
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=androiddebugkey
+          keyPassword=$KEYSTORE_PASSWORD
+          EOF
+      # Solo arm64 y sin --split-per-abi: el split le suma 2000 al versionCode y
+      # la app compararía ese número contra el build publicado.
+      - run: flutter build apk --release --target-platform android-arm64
+      # Android solo actualiza con la misma firma: un APK con otra clave
+      # obligaría a desinstalar y perder los datos locales.
+      - name: Verificar la firma
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          certs=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)
+          grep -q 'SHA-256 digest: 2b3d01011aab6bdf651ae3313d20d021e1a6bb77018a9fd613adcedd3cc6ee7e' <<< "$certs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    # Flutter 3.38 compila con VS 2022; windows-latest ya trae VS 2026.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Credenciales
+        shell: bash
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+        run: printf '%s\n' "$DOTENV" > .env
+      - run: flutter build windows --release
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DMyAppVersion=${{ needs.check.outputs.version }}" "/DSourceDir=$PWD\build\windows\x64\runner\Release" windows\installer\gestor_vehiculos.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/installer/installer_output/GestorVehiculos_Setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [check, android, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Subir binarios y registrar la versión
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
+          BUILD: ${{ needs.check.outputs.build }}
+        run: |
+          # checkout baja el tag sin su mensaje: las notas viven en el tag anotado.
+          git fetch --force origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          python3 scripts/publish_release.py \
+            --apk dist/android/app-release.apk \
+            --setup dist/windows/GestorVehiculos_Setup.exe \
+            --notes notes.txt

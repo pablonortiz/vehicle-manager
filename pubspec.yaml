@@ -79,6 +79,11 @@ dependencies:
   # Preferencias locales (tema elegido en Ajustes)
   shared_preferences: ^2.5.5
 
+  # Actualizaciones in-app (versión instalada, hash del binario, instalador de Android)
+  package_info_plus: ^9.0.1
+  crypto: ^3.0.8
+  open_filex: ^5.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

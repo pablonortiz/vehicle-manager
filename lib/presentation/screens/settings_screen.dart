@@ -8,6 +8,7 @@ import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/services/sync_service.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/vehicle_provider.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_snack.dart';
@@ -17,8 +18,6 @@ import '../widgets/root_app_bar.dart';
 import '../widgets/section_header.dart';
 import '../widgets/theme_mode_selector.dart';
 import 'settings/sync_status_view.dart';
-
-const _appVersion = '1.0.0';
 
 /// Ajustes: acciones sobre toda la flota, estado de la sincronización,
 /// apariencia e información de la app.
@@ -50,6 +49,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final vehicleCount = ref.watch(totalVehicleCountProvider).valueOrNull;
+    final version = ref.watch(packageInfoProvider).valueOrNull?.version ?? '';
     final hasVehicles = (vehicleCount ?? 0) > 0;
     return Scaffold(
       appBar: const RootAppBar(title: 'Ajustes'),
@@ -114,8 +114,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _SettingsRow(
                 icon: Icons.info_rounded,
                 title: 'Acerca de',
-                subtitle: 'Versión $_appVersion',
-                onTap: () => _showAbout(context),
+                subtitle: 'Versión $version',
+                onTap: () => _showAbout(context, version),
               ),
             ],
           ),
@@ -124,7 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _showAbout(BuildContext context) {
+  void _showAbout(BuildContext context, String version) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -135,7 +135,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Versión $_appVersion',
+              Text('Versión $version',
                   style: AppText.label.copyWith(color: c.text)),
               const Gap(Space.s3),
               Text(

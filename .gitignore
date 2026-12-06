@@ -50,3 +50,6 @@ app.*.map.json
 
 # Capturas locales del rediseño (contienen datos reales; no versionar)
 design/
+
+# Instalador de Windows generado localmente con Inno Setup
+/windows/installer/installer_output/

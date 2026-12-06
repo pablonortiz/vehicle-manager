@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tone.dart';
 import '../../presentation/widgets/empty_state.dart';
+import '../../presentation/widgets/update_gate.dart';
 import '../../presentation/screens/home_screen.dart';
 import '../../presentation/screens/vehicles_screen.dart';
 import '../../presentation/screens/vehicle_detail_screen.dart';
@@ -25,7 +26,7 @@ final router = GoRouter(
     ShellRoute(
       navigatorKey: _shellNavigatorKey,
       builder: (context, state, child) {
-        return MainShell(child: child);
+        return UpdateGate(child: MainShell(child: child));
       },
       routes: [
         GoRoute(

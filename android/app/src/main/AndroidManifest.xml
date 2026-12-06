@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Permisos de Internet para Supabase y Cloudinary -->
     <uses-permission android:name="android.permission.INTERNET"/>
     
@@ -16,6 +17,13 @@
 
     <!-- Notificaciones locales (recordatorios de vencimiento de VTV/seguro) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- Actualizaciones in-app: abrir el instalador del sistema con el APK descargado -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+
+    <!-- open_filex las declara para abrir videos y audios; la app solo abre el APK -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>
 
     <application
         android:label="Gestor de vehículos"

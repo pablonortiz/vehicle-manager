@@ -173,6 +173,21 @@ flutter build web
 # Output: build/web/
 ```
 
+## 🔄 Releases and in-app updates
+
+Android and Windows update from inside the app: on launch it reads the latest row of `app_versions` and, if it is newer than the installed build, offers to download and install it.
+
+```bash
+just release 1.2.0 "- Faster fuel charges
+- Fixed date shift when syncing"
+```
+
+The recipe bumps the build number in `pubspec.yaml`, commits, and pushes the annotated tag `v1.2.0`. The tag message is the release notes shown to the user. The `Release` workflow builds the arm64 APK and the Inno Setup installer, uploads them to the `releases` Storage bucket, and registers the version.
+
+- **Android signing**: every APK must be signed with the same key, or installed apps can't update. The key lives outside the repo, and `android/key.properties` points to it. The workflow checks the certificate fingerprint before publishing.
+- **Repository secrets**: `DOTENV`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.
+- **Mandatory update**: set `min_build_number` on the version row; installed builds below it can't postpone the update.
+
 ## 🗄️ Project Structure
 
 ```
