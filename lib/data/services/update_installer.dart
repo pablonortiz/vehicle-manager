@@ -21,21 +21,25 @@ class UpdateInstaller {
     return null;
   }
 
-  Future<void> install(
+  /// Descarga y verifica el instalador de la plataforma actual.
+  Future<File> download(
     UpdateArtifact artifact, {
     required void Function(double progress) onProgress,
   }) async {
     final workDir = await _freshWorkDir();
-    if (Platform.isAndroid) {
-      final apk = File(p.join(workDir.path, 'gestor-vehiculos.apk'));
-      await _download.fetch(artifact, apk, onProgress);
-      await _openAndroidInstaller(apk);
-    } else {
-      final setup = File(p.join(workDir.path, 'GestorVehiculos_Setup.exe'));
-      await _download.fetch(artifact, setup, onProgress);
-      await _runWindowsSetup(setup, workDir);
-    }
+    final name =
+        Platform.isAndroid ? 'gestor-vehiculos.apk' : 'GestorVehiculos_Setup.exe';
+    final file = File(p.join(workDir.path, name));
+    await _download.fetch(artifact, file, onProgress);
+    return file;
   }
+
+  /// En Windows la app se cierra y no vuelve de esta llamada. En Android el
+  /// instalador del sistema queda encima y se puede volver a abrir con el
+  /// mismo archivo si el usuario lo cerró.
+  Future<void> install(File installer) => Platform.isAndroid
+      ? _openAndroidInstaller(installer)
+      : _runWindowsSetup(installer);
 
   /// Carpeta fija que se vacía en cada intento, para no acumular descargas.
   Future<Directory> _freshWorkDir() async {
@@ -60,7 +64,7 @@ class UpdateInstaller {
 
   /// La app se cierra para que el Setup pueda reemplazar el .exe en uso; el
   /// Setup instala en silencio y la vuelve a abrir.
-  Future<Never> _runWindowsSetup(File setup, Directory workDir) async {
+  Future<Never> _runWindowsSetup(File setup) async {
     await Process.start(
       setup.path,
       [
@@ -68,7 +72,7 @@ class UpdateInstaller {
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/CLOSEAPPLICATIONS',
-        '/LOG=${p.join(workDir.path, 'install.log')}',
+        '/LOG=${p.join(setup.parent.path, 'install.log')}',
       ],
       mode: ProcessStartMode.detached,
     );

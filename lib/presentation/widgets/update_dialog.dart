@@ -9,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
+import '../../data/services/update_installer.dart';
 import '../../domain/models/app_version.dart';
 import '../providers/app_update_provider.dart';
 import 'app_notice.dart';
@@ -24,6 +25,8 @@ Future<void> showUpdateDialog(BuildContext context, AvailableUpdate update) {
 
 /// Ofrece una versión nueva, la descarga con progreso y la entrega al
 /// instalador. Si falla, deja copiar el detalle y bajarla desde el navegador.
+/// En Android sigue abierto: si el usuario cierra el instalador del sistema
+/// (o tuvo que ir a habilitar el permiso), lo reabre sin volver a descargar.
 class UpdateDialog extends ConsumerStatefulWidget {
   final AvailableUpdate update;
 
@@ -37,20 +40,18 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
   int? _percent;
   Object? _error;
   bool _detailCopied = false;
+  File? _downloaded;
 
   bool get _downloading => _percent != null;
 
+  bool get _installerOpened => _downloaded != null && _error == null;
+
   Future<void> _install() async {
-    setState(() {
-      _percent = 0;
-      _error = null;
-    });
+    final installer = ref.read(updateInstallerProvider);
+    setState(() => _error = null);
     try {
-      await ref
-          .read(updateInstallerProvider)
-          .install(widget.update.artifact, onProgress: _showProgress);
-      // Android: el instalador del sistema ya quedó encima de la app.
-      if (mounted) Navigator.pop(context);
+      final file = _downloaded ?? await _download(installer);
+      await installer.install(file);
     } catch (error) {
       debugPrint('No se pudo instalar la actualización: $error');
       if (mounted) {
@@ -61,6 +62,21 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
         });
       }
     }
+  }
+
+  Future<File> _download(UpdateInstaller installer) async {
+    setState(() => _percent = 0);
+    final file = await installer.download(
+      widget.update.artifact,
+      onProgress: _showProgress,
+    );
+    if (mounted) {
+      setState(() {
+        _percent = null;
+        _downloaded = file;
+      });
+    }
+    return file;
   }
 
   void _showProgress(double progress) {
@@ -99,8 +115,17 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
 
   Widget _content(BuildContext context) {
     if (_downloading) return _DownloadProgress(percent: _percent!);
-    final notes = widget.update.version.notes?.trim();
     final c = context.colors;
+    if (_installerOpened) {
+      return Text(
+        Platform.isWindows
+            ? 'Instalando la actualización…'
+            : 'Confirmá la instalación en la ventana de Android. Si la '
+                'cerraste, tocá Instalar.',
+        style: AppText.body.copyWith(color: c.text),
+      );
+    }
+    final notes = widget.update.version.notes?.trim();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,8 +165,16 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
     );
   }
 
+  String get _primaryLabel {
+    if (_error != null) return 'Reintentar';
+    return _installerOpened ? 'Instalar' : 'Actualizar';
+  }
+
   List<Widget> _actions() {
-    if (_downloading) return const [];
+    // En Windows la app se cierra apenas arranca el Setup.
+    if (_downloading || (_installerOpened && Platform.isWindows)) {
+      return const [];
+    }
     return [
       if (!widget.update.mandatory)
         TextButton(
@@ -155,7 +188,7 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
         ),
       FilledButton(
         onPressed: _install,
-        child: Text(_error == null ? 'Actualizar' : 'Reintentar'),
+        child: Text(_primaryLabel),
       ),
     ];
   }

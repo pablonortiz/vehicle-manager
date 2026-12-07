@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,24 +27,42 @@ AvailableUpdate _update({bool mandatory = false, String? notes}) {
   );
 }
 
-class _FailingInstaller extends UpdateInstaller {
-  _FailingInstaller()
+/// Instalador de prueba: cuenta descargas y aperturas, y puede fallar al bajar.
+class _FakeInstaller extends UpdateInstaller {
+  final bool failDownload;
+  int downloads = 0;
+  int installs = 0;
+
+  _FakeInstaller({this.failDownload = false})
       : super(UpdateDownload(releasesBase: Uri.parse('https://ref.supabase.co/')));
 
   @override
-  Future<void> install(
+  Future<File> download(
     UpdateArtifact artifact, {
     required void Function(double progress) onProgress,
   }) async {
-    throw const UpdateException('La descarga respondió HTTP 503');
+    downloads++;
+    if (failDownload) {
+      throw const UpdateException('La descarga respondió HTTP 503');
+    }
+    onProgress(1);
+    return File('gestor-vehiculos.apk');
   }
+
+  @override
+  Future<void> install(File installer) async => installs++;
 }
 
-Future<void> _pumpDialog(WidgetTester tester, AvailableUpdate update) {
+Future<void> _pumpDialog(
+  WidgetTester tester,
+  AvailableUpdate update, {
+  UpdateInstaller? installer,
+}) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
-        updateInstallerProvider.overrideWithValue(_FailingInstaller()),
+        updateInstallerProvider
+            .overrideWithValue(installer ?? _FakeInstaller(failDownload: true)),
         packageInfoProvider.overrideWith(
           (ref) async => PackageInfo(
             appName: 'Gestor de Vehículos',
@@ -115,5 +135,23 @@ void main() {
     expect(find.text('Detalle copiado'), findsOneWidget);
     expect(copied, contains('de 1.1.0+4 a 1.2.0+5'));
     expect(copied, contains('HTTP 503'));
+  });
+
+  testWidgets('abierto el instalador, "Instalar" lo reabre sin volver a bajar',
+      (tester) async {
+    final installer = _FakeInstaller();
+    await _pumpDialog(tester, _update(), installer: installer);
+
+    await tester.tap(find.text('Actualizar'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Confirmá la instalación'), findsOneWidget);
+    expect(find.text('Más tarde'), findsOneWidget);
+
+    await tester.tap(find.text('Instalar'));
+    await tester.pumpAndSettle();
+
+    expect(installer.downloads, 1);
+    expect(installer.installs, 2);
   });
 }
