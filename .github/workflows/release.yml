@@ -73,8 +73,9 @@ jobs:
           keyAlias=androiddebugkey
           keyPassword=$KEYSTORE_PASSWORD
           EOF
-      # Solo arm64 y sin --split-per-abi: el split le suma 2000 al versionCode y
-      # la app compararía ese número contra el build publicado.
+      # Sin --split-per-abi: el split le suma 2000 al versionCode y la app
+      # compararía ese número contra el build publicado. El filtro a arm64 de
+      # todas las librerías nativas está en build.gradle.kts.
       - run: flutter build apk --release --target-platform android-arm64
       # Android solo actualiza con la misma firma: un APK con otra clave
       # obligaría a desinstalar y perder los datos locales.

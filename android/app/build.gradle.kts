@@ -56,6 +56,13 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
+            // Solo arm64: con las librerías nativas de ML Kit para los demás ABIs
+            // el APK supera los 50 MB que acepta el bucket de releases.
+            // El plugin de Flutter ya cargó los tres ABIs en cada buildType.
+            ndk {
+                abiFilters.clear()
+                abiFilters += "arm64-v8a"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
